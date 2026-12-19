@@ -42,50 +42,91 @@ repositorio público.
 
 ## 3. Configurar Jenkins antes de ejecutar el pipeline
 
-### 3.1 SonarQube
+### 3.1 GitHub para el escaneo del repositorio
 
-1. En Jenkins, abre **Manage Jenkins > System**.
-2. En **SonarQube servers**, registra el servidor con el nombre exacto
-   `sonarqube`.
-3. Crea un token en SonarQube y guárdalo como credencial **Secret text**.
-4. Selecciona esa credencial para el servidor SonarQube en Jenkins y guarda los
-   cambios.
-5. Asegúrate de que la URL de SonarQube sea alcanzable desde la instancia
-   Jenkins (por ejemplo, `http://<IP_PUBLICA>:9000`).
+El repositorio es público y Jenkins puede clonarlo sin credenciales. Para que
+el escaneo Multibranch no consuma la cuota anónima de GitHub, crea un
+fine-grained token en **GitHub > Settings > Developer settings > Personal
+access tokens**:
 
-El proyecto utiliza la clave
-`org.agoncal.application:petstoreee7`. El usuario/token de análisis debe tener
-permiso para analizar ese proyecto o crearlo en SonarQube.
+1. Limita **Repository access** a este repositorio (y al Petclinic si vas a
+   reutilizar el token para ambos).
+2. Concede solo **Contents: Read-only** y **Metadata: Read-only**.
+3. Genera el token y cópialo; GitHub no vuelve a mostrarlo.
 
-### 3.2 Artifactory
+En Jenkins abre **Manage Jenkins > Credentials > System > Global credentials
+(unrestricted) > Add Credentials** y crea:
 
-1. Inicia Artifactory y completa su configuración inicial. Cambia las
-   credenciales iniciales y confirma que el servicio escucha en el puerto
-   `8082`.
-2. En Artifactory, crea o confirma un repositorio Maven local llamado
+    Kind: Username with password
+    Scope: Global
+    Username: tu usuario de GitHub
+    Password: fine-grained token
+    ID: github-readonly
+
+Al configurar el job, selecciona `github-readonly` en **Branch Sources >
+GitHub > Credentials**. Para un repositorio público, el token no es obligatorio
+para clonar, pero evita el límite anónimo de API.
+
+### 3.2 SonarQube
+
+1. En SonarQube, abre el menú de usuario > **My Account > Security**, genera un
+   token de usuario con permiso para analizar el proyecto y cópialo.
+2. En Jenkins, crea una credencial global **Secret text**:
+
+       Secret: token de SonarQube
+       ID: sonarqube-token
+
+3. Abre **Manage Jenkins > System > SonarQube installations** y crea/edita:
+
+       Name: sonarqube
+       Server URL: http://<IP_PUBLICA>:9000
+       Server authentication token: selecciona sonarqube-token
+
+   Guarda. El nombre `sonarqube` debe coincidir exactamente con el
+   `withSonarQubeEnv('sonarqube')` del Jenkinsfile.
+4. En SonarQube, abre **Administration > Configuration > Webhooks** y crea:
+
+       http://<IP_PUBLICA>:8080/sonarqube-webhook/
+
+   Este webhook permite que el stage Quality Gate notifique el resultado a
+   Jenkins. El proyecto utiliza la clave
+   `org.agoncal.application:petstoreee7`; el token debe poder analizarlo o
+   crearlo.
+
+### 3.3 Artifactory
+
+1. En Artifactory, completa el asistente inicial, cambia la contraseña de
+   `admin` y establece el **Set Base URL** como
+   `http://<IP_PUBLICA>:8082` (sin `/ui/` ni `/artifactory`).
+2. Crea un repositorio **Local > Maven** llamado exactamente
    `libs-release-local`.
-3. En Jenkins, crea una credencial de tipo **Secret file** con el ID exacto
-   `artifactory-settings`. El archivo debe ser un `settings.xml` de Maven e
-   incluir un servidor con ID `artifactory`, usuario y contraseña:
+3. Crea un usuario local `jenkins-deployer`, sin privilegios de administrador.
+   Dale permisos **Read** y **Deploy/Cache** solo en `libs-release-local`.
+4. Prepara fuera del repositorio un `settings.xml` con el usuario y la
+   contraseña/token de ese usuario:
 
-   ```xml
-   <settings>
-     <servers>
-       <server>
-         <id>artifactory</id>
-         <username>USUARIO_ARTIFACTORY</username>
-         <password>TOKEN_O_CONTRASENA</password>
-       </server>
-     </servers>
-   </settings>
-   ```
+       <settings>
+         <servers>
+           <server>
+             <id>artifactory</id>
+             <username>jenkins-deployer</username>
+             <password>CONTRASENA_O_TOKEN</password>
+           </server>
+         </servers>
+       </settings>
 
-   Sustituye los marcadores por credenciales reales; guarda el archivo solo en
-   Jenkins, nunca en Git.
-4. Crea otra credencial de tipo **Secret text**, ID `artifactory-url`, cuyo
-   valor sea la URL base, por ejemplo
-   `http://<IP_PUBLICA>:8082/artifactory`. No agregues el nombre del repositorio
-   al final: el pipeline añade `/libs-release-local`.
+5. En Jenkins crea la credencial global **Secret file**:
+
+       File: el settings.xml privado
+       ID: artifactory-settings
+
+6. Crea otra credencial global **Secret text**:
+
+       Secret: http://<IP_PUBLICA>:8082/artifactory
+       ID: artifactory-url
+
+   No incluyas `/libs-release-local` en la URL: el Jenkinsfile lo agrega.
+   Nunca subas el `settings.xml` con secretos a Git.
 
 ## 4. Publicar el repositorio y crear el job
 
@@ -101,10 +142,16 @@ git remote add origin https://github.com/<USUARIO>/mitocode-petstore-monolith.gi
 git push -u origin main
 ```
 
-En Jenkins, crea un job **Multibranch Pipeline** (recomendado) o un Pipeline
-asociado a ese repositorio y configura la integración con GitHub. Jenkins debe
-leer el `Jenkinsfile` de la raíz. Verifica que el agente tenga Docker disponible
-y permisos sobre el socket de Docker.
+En Jenkins, crea un **New Item > Multibranch Pipeline**. En **Branch Sources >
+Add source > GitHub**, configura el propietario y el repositorio, selecciona
+`github-readonly` en **Credentials** y guarda. En **Build Configuration** usa
+`by Jenkinsfile` y deja `Jenkinsfile` como **Script Path**. Ejecuta
+**Scan Multibranch Pipeline Now** y luego el branch job `main`.
+
+Verifica que los plugins Pipeline, GitHub Branch Source, SonarQube Scanner,
+JUnit, Coverage, Credentials Binding, Docker Pipeline y Workspace Cleanup
+estén instalados. El agente debe tener Docker disponible y permisos sobre el
+socket de Docker.
 
 ## 5. Ejecutar y comprobar
 
