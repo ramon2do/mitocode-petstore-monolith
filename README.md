@@ -40,6 +40,31 @@ El entorno AWS se aprovisiona por separado con el proyecto
 README explica los pasos de AWS. No copies ese proyecto dentro de este
 repositorio público.
 
+### Instancia AWS y capacidad
+
+El despliegue de Jenkins y los servicios DevSecOps para estas pruebas se
+ejecutó en una EC2 Ubuntu 24.04 `m7i-flex.2xlarge`, con 8 vCPU, 32 GiB de RAM y
+un volumen raíz EBS gp3 de 40 GiB. Se eligió por su capacidad generalista y el
+equilibrio entre CPU, memoria y almacenamiento: los 8 vCPU permiten ejecutar
+los agentes y stages de build y test, mientras que los 32 GiB ofrecen margen
+para los procesos Java de Jenkins, SonarQube y Artifactory, además de Docker.
+
+El log de Jenkins/Sonar de esta ejecución reporta 8 procesadores disponibles y
+31 552 MB de memoria visible para el sistema, consistente con una instancia de
+32 GiB. Es una comprobación de recursos detectados, no un benchmark de
+rendimiento: no se midieron throughput, latencia ni carga máxima.
+
+En Ubuntu, toma una referencia rápida antes y durante el pipeline:
+
+```bash
+nproc
+free -h
+df -h /
+vmstat 1 5
+docker stats --no-stream
+sudo journalctl -k --since "1 hour ago" | grep -Ei 'oom|out of memory|killed process'
+```
+
 ## 3. Configurar Jenkins antes de ejecutar el pipeline
 
 ### 3.1 GitHub para el escaneo del repositorio
@@ -198,6 +223,17 @@ Espera a que WildFly indique que `applicationPetstore.war` se desplegó y prueba
 
 Pulsa `Ctrl+C` para detener y eliminar el contenedor. Si el puerto 8080 está
 ocupado, cambia `-p 8080:8080` por `-p 8081:8080` y usa el puerto 8081 en las URL.
+
+### Resultados de las pruebas rápidas
+
+El 19-12-2026, `mvn -B -ntp clean verify -DskipITs=true` pasó con la misma
+imagen Maven/Java 17 del pipeline: 9 pruebas, 0 fallos, y generó
+`target/applicationPetstore.war`. Además, el WAR `7.0.2` descargado de
+Artifactory se desplegó en WildFly `26.1.3.Final-jdk17`; la petición a
+`/applicationPetstore/swagger.json` respondió HTTP 200. El POM actual declara
+`7.0.3`, por lo que hay que repetir la comprobación con esa versión una vez
+publicada. Estas son verificaciones funcionales rápidas, no una prueba de carga
+ni una medición de rendimiento de la EC2.
 
 ## 6. Entrega de la evaluación
 
