@@ -8,6 +8,7 @@ pipeline {
 
     environment {
         MAVEN_OPTS = '-Dmaven.repo.local=.m2/repository'
+        SONAR_USER_HOME = "${WORKSPACE}/.sonar"
         ARTIFACTORY_REPOSITORY = 'libs-release-local'
     }
 

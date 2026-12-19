@@ -51,7 +51,13 @@ access tokens**:
 
 1. Limita **Repository access** a este repositorio (y al Petclinic si vas a
    reutilizar el token para ambos).
-2. Concede solo **Contents: Read-only** y **Metadata: Read-only**.
+2. En **Repository permissions**, pulsa **Add permissions**, busca **Contents**
+   y selecciona **Read-only**. **Metadata: Read-only** es obligatorio y GitHub
+   normalmente lo agrega automaticamente; si aparece, dejalo en solo lectura.
+   Si Jenkins debe publicar el estado del build en GitHub, agrega tambien
+   **Commit statuses: Read and write**. Sin ese permiso el pipeline puede
+   ejecutarse, pero Jenkins registra un 403 al actualizar el estado del commit.
+   No agregues otros permisos de escritura ni de Actions.
 3. Genera el token y cópialo; GitHub no vuelve a mostrarlo.
 
 En Jenkins abre **Manage Jenkins > Credentials > System > Global credentials
