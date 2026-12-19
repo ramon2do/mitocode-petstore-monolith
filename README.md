@@ -179,6 +179,26 @@ mvn clean verify
 
 El WAR debe quedar en `target/applicationPetstore.war`.
 
+### Probar con Docker un WAR descargado de Artifactory
+
+Descarga desde `libs-release-local` la versión que quieras probar y, en
+PowerShell, cambia a la carpeta donde quedó el archivo. Por ejemplo, si
+descargaste `petstoreee7-7.0.2.war`, ejecuta:
+
+```powershell
+$war = (Resolve-Path .\petstoreee7-7.0.2.war).Path
+docker run --rm -p 8080:8080 --mount "type=bind,source=$war,target=/opt/jboss/wildfly/standalone/deployments/applicationPetstore.war,readonly" quay.io/wildfly/wildfly:26.1.3.Final-jdk17
+```
+
+Si descargaste otra versión, reemplaza el nombre del archivo en el comando.
+Espera a que WildFly indique que `applicationPetstore.war` se desplegó y prueba:
+
+- Aplicación: `http://localhost:8080/applicationPetstore/`
+- Contrato Swagger: `http://localhost:8080/applicationPetstore/swagger.json`
+
+Pulsa `Ctrl+C` para detener y eliminar el contenedor. Si el puerto 8080 está
+ocupado, cambia `-p 8080:8080` por `-p 8081:8080` y usa el puerto 8081 en las URL.
+
 ## 6. Entrega de la evaluación
 
 Repite el proceso con el repositorio del microservicio. Cuando ambos repositorios
